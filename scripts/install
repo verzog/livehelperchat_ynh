@@ -148,11 +148,14 @@ fi
 # expects (e.g. the Online Visitors monitor page fails with 1054 Unknown
 # column). Run LHC's own migrator — the same step the upgrade script uses — so
 # the schema self-heals instead of relying only on the hand-written workarounds.
-# Non-blocking: a migrator hiccup must not fail an otherwise complete install.
+# This step is REQUIRED, not optional: without it the base schema is incomplete,
+# so let a nonzero exit abort the install (ynh_abort_if_errors rolls it back)
+# rather than report success on a broken instance. Only the cosmetic cache clear
+# is allowed to fail.
 ynh_script_progression "Running database schema update..."
 
 pushd "$install_dir"
-    sudo -u "$app" php${php_version} cron.php -s site_admin -c cron/util/update_database || true
+    sudo -u "$app" php${php_version} cron.php -s site_admin -c cron/util/update_database
     sudo -u "$app" php${php_version} cron.php -s site_admin -c cron/util/clear_cache -p 1 || true
 popd
 
