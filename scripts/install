@@ -173,6 +173,10 @@ fi
 # SETUP CRON JOB
 ynh_script_progression "Setting up cron job..."
 
+# Cron redirects output to /var/log/$app/cron.log; create the dir first so the
+# job can actually run (a missing dir aborts the job before cron.php starts).
+prepare_lhc_log_dir
+
 cp "../conf/lhc_cron" "/etc/cron.d/$app"
 apply_template "/etc/cron.d/$app"
 chmod 644 "/etc/cron.d/$app"

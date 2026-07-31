@@ -11,6 +11,7 @@ ynh_abort_if_errors
 ynh_script_progression "Removing cron job..."
 
 rm -f "/etc/cron.d/$app"
+rm -rf "/var/log/$app"
 
 #=================================================
 # REMOVE PHP-FPM CONFIGURATION

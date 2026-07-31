@@ -32,6 +32,39 @@ apply_template() {
         "$file"
 }
 
+# Build the LHC site_address (https://domain[/path]) from a domain and path.
+# Normalizes the path to exactly one leading slash and no trailing slash so a
+# root install yields https://domain (not https://domain/) and a sub-path
+# install yields https://domain/lhc (not https://domain//lhc/).
+build_site_address() {
+    local tpl_domain="${1:-$domain}"
+    local tpl_path="${2:-$path}"
+
+    if [[ "$tpl_path" == "/" ]]; then
+        echo "https://${tpl_domain}"
+    else
+        # Ensure exactly one leading slash and no trailing slash.
+        tpl_path="/${tpl_path#/}"
+        tpl_path="${tpl_path%/}"
+        echo "https://${tpl_domain}${tpl_path}"
+    fi
+}
+
+# Guard against a malformed computed site_address before it is written into
+# settings.ini.php, where a bad value would silently break asset/redirect URLs.
+assert_valid_site_address() {
+    local site_address="$1"
+
+    if [[ -z "$site_address" ]]; then
+        ynh_die "Computed site_address is empty."
+    fi
+
+    # Reject accidental double-slash path, but allow protocol separator.
+    if [[ "$site_address" =~ ^https?://[^/]+// ]]; then
+        ynh_die "Computed site_address is invalid (double slash in path): $site_address"
+    fi
+}
+
 # Set application writable permissions consistently across lifecycle scripts.
 set_lhc_permissions() {
     chmod 770 "$install_dir/settings/"
@@ -68,6 +101,15 @@ prepare_lhc_cache_dirs() {
 
     chown -R "$app:www-data" "$install_dir/cache"
     chown -R "$app:www-data" "$install_dir/var/cacheconfig"
+}
+
+# Create the directory the cron job appends its log to. Without this the cron
+# shell fails to open /var/log/$app/cron.log for append and cron.php never runs,
+# silently disabling all background processing (chat auto-assign, bot, mail).
+prepare_lhc_log_dir() {
+    mkdir -p "/var/log/$app"
+    chown "$app:$app" "/var/log/$app"
+    chmod 750 "/var/log/$app"
 }
 
 # Keep schema workarounds in one place until upstream includes fixes.
