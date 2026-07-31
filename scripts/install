@@ -142,6 +142,26 @@ else
     echo "WARNING: settings.ini.php not found at $settings_file"
 fi
 
+# RUN DATABASE SCHEMA UPDATE
+# The release tarball's cli/lib/install.php builds a base schema that lags the
+# shipped code, so a fresh install can be missing columns/tables the runtime
+# expects (e.g. the Online Visitors monitor page fails with 1054 Unknown
+# column). Run LHC's own migrator — the same step the upgrade script uses — so
+# the schema self-heals instead of relying only on the hand-written workarounds.
+# This step is REQUIRED, not optional: without it the base schema is incomplete,
+# so let a nonzero exit abort the install (ynh_abort_if_errors rolls it back)
+# rather than report success on a broken instance. Only the cosmetic cache clear
+# is allowed to fail.
+ynh_script_progression "Running database schema update..."
+
+pushd "$install_dir"
+    sudo -u "$app" php${php_version} cron.php -s site_admin -c cron/util/update_database
+    sudo -u "$app" php${php_version} cron.php -s site_admin -c cron/util/clear_cache -p 1 || true
+popd
+
+# The migrator may recreate cache dirs as root under sudo; re-normalize them.
+prepare_lhc_cache_dirs
+
 # SETUP CRON JOB
 ynh_script_progression "Setting up cron job..."
 
