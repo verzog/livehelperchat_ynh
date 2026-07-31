@@ -39,6 +39,11 @@ ynh_mysql_dump_db > db.sql
 ynh_backup "/etc/cron.d/$app"
 
 #=================================================
+# BACKUP LOGROTATE CONFIGURATION
+#=================================================
+ynh_backup "/etc/logrotate.d/$app"
+
+#=================================================
 # END OF SCRIPT
 #=================================================
 ynh_script_progression "Backup script completed for $app. (YunoHost will then actually copy those files to the archive)."

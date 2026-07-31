@@ -58,40 +58,9 @@ systemctl reload nginx
 # CLI INSTALLATION
 ynh_script_progression "Running CLI installation..."
 
-# Patch upstream PHP parse errors in cli/lib/install.php
-# (LHC 4.84v ships with two `$Errors = []` lines missing trailing semicolons)
-sed -i 's/^\(\s*\$Errors = \[\]\)$/\1;/' "$install_dir/cli/lib/install.php"
-
-# Patch upstream schema bug: lh_departament CREATE TABLE is missing 9 columns
-# that the ORM persistent object definition (pos/lhdepartament/...) declares.
-# Without this, step3() fails with "Unknown column 'max_active_mails'" when
-# inserting the default department. Bug present in 4.82..4.84 + master.
-# Range-limited to the lh_departament block to avoid touching other tables.
-sed -i '/CREATE TABLE IF NOT EXISTS `lh_departament`/,/) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci\\";/ {
-    s|^\(\s*\)`bot_configuration` text NOT NULL,$|\1`bot_configuration` text NOT NULL,\n\1`max_active_mails` int(11) NOT NULL DEFAULT 0,\n\1`active_mail_balancing` tinyint(1) NOT NULL DEFAULT 0,\n\1`max_ac_dep_mails` int(11) NOT NULL DEFAULT 0,\n\1`max_timeout_seconds_mail` int(11) NOT NULL DEFAULT 0,\n\1`delay_before_assign_mail` int(11) NOT NULL DEFAULT 0,\n\1`ignore_op_status` tinyint(1) NOT NULL DEFAULT 0,\n\1`dep_offline` tinyint(1) NOT NULL DEFAULT 0,\n\1`max_load_op` int(11) NOT NULL DEFAULT 0,\n\1`max_load_op_h` int(11) NOT NULL DEFAULT 0,|
-}' "$install_dir/cli/lib/install.php"
-
-# Patch upstream schema bug: lh_users CREATE TABLE is missing 2 columns
-# (max_active_mails, exclude_autoasign_mails) that the ORM persistent object
-# definition declares. Without this, step4() fails when inserting admin user.
-# Range-limited to lh_users block to avoid touching other tables.
-sed -i '/CREATE TABLE IF NOT EXISTS `lh_users`/,/) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";/ {
-    s|^\(\s*\)`exclude_autoasign` tinyint(1) NOT NULL,$|\1`exclude_autoasign` tinyint(1) NOT NULL,\n\1`exclude_autoasign_mails` tinyint(1) NOT NULL DEFAULT '\''0'\'',|
-    s|^\(\s*\)`max_active_chats` int(11) NOT NULL,$|\1`max_active_chats` int(11) NOT NULL,\n\1`max_active_mails` int(11) NOT NULL DEFAULT 0,|
-}' "$install_dir/cli/lib/install.php"
-
-# Patch upstream schema bug: lh_rolefunction CREATE TABLE is missing `type` column
-# that the ORM persistent object definition declares.
-sed -i '/CREATE TABLE IF NOT EXISTS `lh_rolefunction`/,/) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";/ {
-    s|^\(\s*\)`limitation` text NOT NULL,$|\1`limitation` text NOT NULL,\n\1`type` int(11) NOT NULL DEFAULT 0,|
-}' "$install_dir/cli/lib/install.php"
-
-# Patch upstream schema bug: lh_departament_custom_work_hours CREATE TABLE is
-# missing `repetitiveness` column referenced by erLhcoreClassChat::isOnline().
-# Without this, every front page request fails with 1054 Unknown column.
-sed -i '/CREATE TABLE IF NOT EXISTS `lh_departament_custom_work_hours`/,/) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");/ {
-    s|^\(\s*\)`end_hour` int(11) NOT NULL,$|\1`end_hour` int(11) NOT NULL,\n\1`repetitiveness` int(11) unsigned NOT NULL DEFAULT 0,|
-}' "$install_dir/cli/lib/install.php"
+# Apply upstream compatibility patches (parse errors + missing schema columns).
+# Each patch verifies its anchor and aborts loudly on upstream drift.
+apply_lhc_install_patches
 
 # install-cli.php uses relative paths, so it must be invoked from $install_dir
 # cp inherits root ownership; chown so the $app user can read it under sudo
@@ -101,7 +70,10 @@ chmod 644 "$install_dir/install-cli.php"
 
 # Patch upstream bug: install-cli.php main() always exits with code 1 even on
 # success, which trips ynh_abort_if_errors. Change exit(1) to exit(0) so the
-# bash script can detect actual failures.
+# bash script can detect actual failures. Verify the anchor first so a changed
+# upstream exit path fails loudly instead of leaving the installer always-red.
+grep -qE '^    exit\(1\);$' "$install_dir/install-cli.php" \
+    || ynh_die "LHC ${lhc_source_version} patch anchor not found (install-cli.php: exit(1)). Upstream source changed — review the exit-code patch before packaging this release."
 sed -i 's|^    exit(1);$|    exit(0);|' "$install_dir/install-cli.php"
 
 # Settings file format per cli/lib/install.php: [db] + [admin] sections
@@ -180,6 +152,11 @@ prepare_lhc_log_dir
 cp "../conf/lhc_cron" "/etc/cron.d/$app"
 apply_template "/etc/cron.d/$app"
 chmod 644 "/etc/cron.d/$app"
+
+# SETUP LOG ROTATION
+ynh_script_progression "Setting up log rotation..."
+
+configure_lhc_logrotate
 
 # END OF SCRIPT
 ynh_script_progression "Installation of $app completed"

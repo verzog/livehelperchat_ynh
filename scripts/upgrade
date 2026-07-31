@@ -82,5 +82,10 @@ cp "../conf/lhc_cron" "/etc/cron.d/$app"
 apply_template "/etc/cron.d/$app"
 chmod 644 "/etc/cron.d/$app"
 
+# UPDATE LOG ROTATION
+ynh_script_progression "Updating log rotation..."
+
+configure_lhc_logrotate
+
 # END OF SCRIPT
 ynh_script_progression "Upgrade of $app completed"

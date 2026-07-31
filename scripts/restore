@@ -45,5 +45,10 @@ prepare_lhc_log_dir
 
 ynh_restore "/etc/cron.d/$app"
 
+# RESTORE LOGROTATE CONFIGURATION
+ynh_script_progression "Restoring log rotation configuration..."
+
+ynh_restore "/etc/logrotate.d/$app"
+
 # END OF SCRIPT
 ynh_script_progression "Restoration completed for $app"
