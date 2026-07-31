@@ -1,55 +1,79 @@
 #!/bin/bash
 
-set -u
 source _common.sh
 source /usr/share/yunohost/helpers
 ynh_abort_if_errors
 
-#=================================================
-# "INFOS" ACTION
-#=================================================
-if [ "$YNH_ACTION" == "info" ]; then
-    ynh_script_progression "Retrieving configuration info..."
+fpm_config="/etc/php/$php_version/fpm/pool.d/$app.conf"
+cron_config="/etc/cron.d/$app"
 
-    settings_file="$install_dir/settings/settings.ini.php"
+#=================================================
+# GETTERS — read the live value from the managed config files
+#=================================================
 
-    # Extract PHP session cookie name
-    if grep -q "php_session_cookie_name" "$settings_file"; then
-        php_session_cookie=$(grep "php_session_cookie_name" "$settings_file" | sed "s/.*= '//" | sed "s/'.*//")
-        ynh_return "php_session_cookie=$php_session_cookie"
+get__php_memory_limit() {
+    grep -oP 'php_admin_value\[memory_limit\]\s*=\s*\K\S+' "$fpm_config" 2>/dev/null || echo "128M"
+}
+
+get__php_upload_limit() {
+    grep -oP 'php_admin_value\[upload_max_filesize\]\s*=\s*\K\S+' "$fpm_config" 2>/dev/null || echo "50M"
+}
+
+get__cron_frequency() {
+    grep -oP '^\*/\K[0-9]+' "$cron_config" 2>/dev/null || echo "5"
+}
+
+#=================================================
+# VALIDATORS — a non-empty echo is reported to the admin as an error
+#=================================================
+
+validate__php_memory_limit() {
+    if [[ ! "$php_memory_limit" =~ ^[0-9]+[KMG]?$ ]]; then
+        echo "Expected a size such as 128M or 256M."
     fi
+}
 
-    ynh_return "php_memory_limit=128M"
-    ynh_return "php_upload_limit=50M"
-    ynh_return "cron_frequency=5"
+validate__php_upload_limit() {
+    if [[ ! "$php_upload_limit" =~ ^[0-9]+[KMG]?$ ]]; then
+        echo "Expected a size such as 50M or 100M."
+    fi
+}
 
 #=================================================
-# "CHANGE" ACTION
+# SETTERS — write the new value back into the managed config files
 #=================================================
-elif [ "$YNH_ACTION" == "change" ]; then
-    ynh_script_progression "Applying configuration changes..."
 
-    settings_file="$install_dir/settings/settings.ini.php"
+set__php_memory_limit() {
+    ynh_replace --match="php_admin_value\[memory_limit\] = .*" \
+                --replace="php_admin_value[memory_limit] = $php_memory_limit" \
+                --file="$fpm_config"
+}
 
-    # Update PHP settings if provided
-    if [ -n "${php_memory_limit:-}" ]; then
-        ynh_replace --match="php_admin_value\[memory_limit\] = .*" \
-                    --replace="php_admin_value[memory_limit] = $php_memory_limit" \
-                    --file="/etc/php/$php_version/fpm/pool.d/$app.conf"
-    fi
+set__php_upload_limit() {
+    ynh_replace --match="php_admin_value\[upload_max_filesize\] = .*" \
+                --replace="php_admin_value[upload_max_filesize] = $php_upload_limit" \
+                --file="$fpm_config"
+    ynh_replace --match="php_admin_value\[post_max_size\] = .*" \
+                --replace="php_admin_value[post_max_size] = $php_upload_limit" \
+                --file="$fpm_config"
+}
 
-    if [ -n "${php_upload_limit:-}" ]; then
-        ynh_replace --match="php_admin_value\[upload_max_filesize\] = .*" \
-                    --replace="php_admin_value[upload_max_filesize] = $php_upload_limit" \
-                    --file="/etc/php/$php_version/fpm/pool.d/$app.conf"
-        ynh_replace --match="php_admin_value\[post_max_size\] = .*" \
-                    --replace="php_admin_value[post_max_size] = $php_upload_limit" \
-                    --file="/etc/php/$php_version/fpm/pool.d/$app.conf"
-    fi
+set__cron_frequency() {
+    ynh_replace --match="^\*/[0-9]+ " \
+                --replace="*/$cron_frequency " \
+                --file="$cron_config"
+}
 
-    # Reload PHP-FPM if changes were made
+#=================================================
+# GENERIC FINALIZATION
+#=================================================
+
+ynh_app_config_apply() {
+    _ynh_app_config_apply
+
+    # PHP-FPM must be reloaded for memory/upload changes to take effect.
+    # The cron.d file is re-read live, so no service action is needed for it.
     ynh_systemctl --service="php${php_version}-fpm" --action=reload
+}
 
-    ynh_script_progression "Configuration updated successfully"
-
-fi
+ynh_app_config_run "$1"

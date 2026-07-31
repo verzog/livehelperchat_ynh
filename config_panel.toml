@@ -1,0 +1,42 @@
+version = "1.0"
+
+[main]
+name.en = "Configuration"
+name.fr = "Configuration"
+
+    [main.php_fpm]
+    name.en = "PHP-FPM resources"
+    name.fr = "Ressources PHP-FPM"
+
+        [main.php_fpm.php_memory_limit]
+        ask.en = "PHP memory limit"
+        ask.fr = "Limite mémoire PHP"
+        type = "string"
+        default = "128M"
+        bind = "null"
+        help.en = "Maximum memory a single PHP request may use (e.g. 128M, 256M)."
+        help.fr = "Mémoire maximale qu'une requête PHP peut utiliser (par ex. 128M, 256M)."
+
+        [main.php_fpm.php_upload_limit]
+        ask.en = "Maximum upload size"
+        ask.fr = "Taille maximale d'envoi"
+        type = "string"
+        default = "50M"
+        bind = "null"
+        help.en = "Applied to both upload_max_filesize and post_max_size (e.g. 50M, 100M)."
+        help.fr = "Appliqué à upload_max_filesize et post_max_size (par ex. 50M, 100M)."
+
+    [main.cron]
+    name.en = "Background cron job"
+    name.fr = "Tâche cron d'arrière-plan"
+
+        [main.cron.cron_frequency]
+        ask.en = "Cron frequency (minutes)"
+        ask.fr = "Fréquence du cron (minutes)"
+        type = "number"
+        default = 5
+        min = 1
+        max = 59
+        bind = "null"
+        help.en = "How often the background job runs (chat auto-assign, bot, mail)."
+        help.fr = "Fréquence d'exécution de la tâche de fond (attribution des chats, bot, e-mails)."

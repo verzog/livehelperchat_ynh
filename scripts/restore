@@ -40,7 +40,15 @@ systemctl reload "php${php_version}-fpm"
 # RESTORE CRON JOB
 ynh_script_progression "Restoring cron job..."
 
+# Recreate the cron log dir so the restored job can write its log.
+prepare_lhc_log_dir
+
 ynh_restore "/etc/cron.d/$app"
+
+# RESTORE LOGROTATE CONFIGURATION
+ynh_script_progression "Restoring log rotation configuration..."
+
+ynh_restore "/etc/logrotate.d/$app"
 
 # END OF SCRIPT
 ynh_script_progression "Restoration completed for $app"

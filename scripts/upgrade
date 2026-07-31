@@ -74,9 +74,18 @@ systemctl reload nginx
 # UPDATE CRON JOB
 ynh_script_progression "Updating cron job..."
 
+# Ensure the cron log dir exists (idempotent; also repairs installs made before
+# this dir was created, where the cron job could never write its log).
+prepare_lhc_log_dir
+
 cp "../conf/lhc_cron" "/etc/cron.d/$app"
 apply_template "/etc/cron.d/$app"
 chmod 644 "/etc/cron.d/$app"
+
+# UPDATE LOG ROTATION
+ynh_script_progression "Updating log rotation..."
+
+configure_lhc_logrotate
 
 # END OF SCRIPT
 ynh_script_progression "Upgrade of $app completed"

@@ -1,0 +1,14 @@
+# Rotate the Live Helper Chat cron log so it cannot fill the disk.
+# The cron job runs every 5 minutes and may emit output on every run when PHP
+# warnings or a persistent task failure are present.
+/var/log/__APP__/*.log {
+    weekly
+    maxsize 50M
+    rotate 4
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 640 __APP__ __APP__
+    su __APP__ __APP__
+}
